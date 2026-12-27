@@ -1,28 +1,20 @@
 <!DOCTYPE html>
 <html lang="fr">
-
-<!-- 1. Head -->
 <head>
     <meta charset="UTF-8">
     <title>(50)Pièces TikTok : achète et recharge des Pièces pour envoyer des Cadeaux</title>
     <link rel="stylesheet" href="/app/css/style.css">
     <link rel="icon" href="/app/img/icone.ico">
 </head>
-<!-- FIN 1. -->
-
 <body>
-
-    <!-- 2. Bar nav -->
     <header>
         <div class="logo">
             <a href="https://tiktok.com"><img src="/app/img/tiktok.png" alt="Logo"></a>
         </div>
-
         <div class="search-bar">
             <input type="text" placeholder="Rechercher">
             <a href="#"><div class="search-icon"></div></a>
         </div>
-
         <div class="upload-button">
             <a href="https://www.tiktok.com/upload?lang=fr" class="upload-link">
                 <div class="upload-box">
@@ -31,97 +23,72 @@
                 </div>
             </a>
         </div>
-
         <div class="message-button">
             <div class="message-icon">
                 <a href="https://www.tiktok.com/messages?lang=fr"><img src="/app/img/message.png" alt="Messages"></a>
             </div>
-
             <div class="inbox-button">
                 <div class="inbox-icon">
                     <a href="https://www.tiktok.com/messages?lang=fr"><img src="/app/img/inbox.png" alt="Inbox"></a>
                 </div>
             </div>
-
             <div class="user-avatar">
                 <img src="/app/img/logo.png" alt="Avatar">
             </div>
         </div>
     </header>
-    <!-- FIN 2. -->
 
-    <!-- 3. Offrir des pièces -->
     <div class="container">
         <h1>Offrir des Pièces</h1>
         <div class="input-container">
             <input class="input2" type="text" placeholder="Entrez votre pseudo">
             <button class="buttonwaw">Vérification</button>
         </div>
-        <!-- FIN 3. -->
 
-        <!-- 4. Pièces -->
         <h2>Recharger</h2>
-
         <div class="grid">
-            <!-- 4.1 - 70 pièces - 0.85€ -->
             <button class="grid-item" onclick="updateTotalPrice(0.85)">
                 <img src="/app/img/cointiktok.png" alt="Pièce" class="coin-image">
                 <span class="coin-number" data-value="70">70</span><br>
                 <span class="coin-number-euro">€ 0.85</span>
             </button>
-
-            <!-- 4.2 - 350 pièces - 4.15€ -->
             <button class="grid-item" onclick="updateTotalPrice(4.15)">
                 <img src="/app/img/cointiktok.png" alt="Pièce" class="coin-image">
                 <span class="coin-number" data-value="350">350</span><br>
                 <span class="coin-number-euro">€ 4.15</span>
             </button>
-
-            <!-- 4.3 - 700 pièces - 8.29€ -->
             <button class="grid-item" onclick="updateTotalPrice(8.29)">
                 <img src="/app/img/cointiktok.png" alt="Pièce" class="coin-image">
                 <span class="coin-number" data-value="700">700</span><br>
                 <span class="coin-number-euro">€ 8.29</span>
             </button>
-
-            <!-- 4.4 - 1400 pièces - 16.49€ -->
             <button class="grid-item" onclick="updateTotalPrice(16.49)">
                 <img src="/app/img/cointiktok.png" alt="Pièce" class="coin-image">
                 <span class="coin-number" data-value="1400">1,400</span><br>
                 <span class="coin-number-euro">€ 16.49</span>
             </button>
-
-            <!-- 4.5 - 3500 pièces - 41.25€ -->
             <button class="grid-item" onclick="updateTotalPrice(41.25)">
                 <img src="/app/img/cointiktok.png" alt="Pièce" class="coin-image">
                 <span class="coin-number" data-value="3500">3,500</span><br>
                 <span class="coin-number-euro">€ 41.25</span>
             </button>
-
-            <!-- 4.6 - 7000 pièces - 82.09€ -->
             <button class="grid-item" onclick="updateTotalPrice(82.09)">
                 <img src="/app/img/cointiktok.png" alt="Pièce" class="coin-image">
                 <span class="coin-number" data-value="7000">7,000</span><br>
                 <span class="coin-number-euro">€ 82.09</span>
             </button>
-
-            <!-- 4.7 - 17500 pièces - 205.19€ -->
             <button class="grid-item" onclick="updateTotalPrice(205.19)">
                 <img src="/app/img/cointiktok.png" alt="Pièce" class="coin-image">
                 <span class="coin-number" data-value="17500">17,500</span><br>
                 <span class="coin-number-euro">€ 205.19</span>
             </button>
-
-            <!-- 4.8 - Perso pièces -->
             <button id="custom-case" class="grid-item" onclick="toggleCustomInput()">
                 <img src="/app/img/cointiktok.png" alt="Pièce" class="coin-image-perso">
                 <span id="custom-text" class="coin-number-perso">Personnalisé</span><br>
                 <span id="custom-description" class="coin-number-euro-perso">Montants élevés pris en charge</span>
             </button>
         </div>
-        <!-- FIN 4. -->
 
-        <!-- 5. Mode de paiement -->
         <div class="payment-methods">
             <p>
                 Mode de paiement
@@ -132,10 +99,8 @@
                 <img src="/app/img/paypal.png" alt="PayPal">
             </p>
         </div>
-        <!-- FIN 5. -->
     </div>
 
-    <!-- 6. Total -->
     <div id="total-price">
         <span class="total-payement">Total </span>
         <span class="signeeuro">€ </span>
@@ -148,54 +113,28 @@
 
     <button class="support-button"></button>
     <sup class="tiktok-ae6u8i-SupBadge">50</sup>
-    <!-- FIN 6. -->
 
-    <!-- 7. PopUp de vérif -->
     <div id="popup-left" class="popup popup-left">
         <div class="popup-content">
             <div class="loading-spinner"></div>
             <p class="popup-text"></p>
         </div>
     </div>
-
     <div id="popup-right" class="popup popup-right">
         <div class="popup-content">
             <div class="loading-spinner"></div>
             <p class="popup-text"></p>
         </div>
     </div>
-    <!-- FIN 7. -->
 
-    <!-- 8. PopUp de paiement -->
     <div id="payment-popup" class="popup-paiement">
         <h2 class="resumer">Résumé de la commande</h2>
-
-        <!-- 8.1 - Comptes -->
-        <p class="compte">
-            Compte <span class="compte2" id="account-name"></span>
-        </p>
-        <p class="compte">
-            Offert par <span class="compte3">rappel.pourtoii</span>
-        </p>
-        <!-- FIN 8.1 -->
-
-        <!-- 8.2 - Séparation -->
+        <p class="compte">Compte <span class="compte2" id="account-name"></span></p>
+        <p class="compte">Offert par <span class="compte3">rappel.pourtoii</span></p>
         <div class="ligne"></div>
-
-        <!-- 8.3 - Pièces -->
-        <p class="piece">
-            <span id="coin-quantity"></span><span class="piece2" id="coin-price"></span>
-        </p>
-
-        <!-- 8.4 - Total -->
-        <p class="prix">
-            <span class="total-label">Total </span><span class="prix2" id="coin-price2"></span>
-        </p>
-
-        <!-- 8.5 - Séparation -->
+        <p class="piece"><span id="coin-quantity"></span><span class="piece2" id="coin-price"></span></p>
+        <p class="prix"><span class="total-label">Total </span><span class="prix2" id="coin-price2"></span></p>
         <div class="ligne"></div>
-
-        <!-- 8.6 - Mode de paiement -->
         <p class="modepaiement">
             <span class="selectionne">Sélectionne un mode de paiement</span>
             <span class="gerer-span"><a href="#" class="gerer">Gérer</a></span>
@@ -206,9 +145,6 @@
             PayPal <span class="pseudopp">******r12 </span>
             <img class="paypal2" src="/app/img/paypal.png" alt="PayPal">
         </p>
-        <!-- FIN 8.6 -->
-
-        <!-- 8.7 - Blabla avec checkbox -->
         <div class="checkbox-container">
             <div class="checkbox-wrapper">
                 <input class="checkbox" type="checkbox" id="accept-checkbox">
@@ -216,21 +152,12 @@
             </div>
             <div class="blabla-container">
                 <label class="blabla" for="accept-checkbox">
-                    En cochant la case, j'accepte la <b>Coins Policy</b>
-                    et je demande à ce que les Pièces soient immédiatement créditées sur mon compte. Je reconnais
-                    que je perdrai mon droit de rétractation une fois les Pièces utilisées, moment auquel le contrat
-                    aura été pleinement exécuté. <br><br>
-                    En poursuivant cet achat, tu confirmes que tu résides dans
-                    la région ou le pays suivant : <b>France</b>
+                    En cochant la case, j'accepte la <b>Coins Policy</b> et je demande à ce que les Pièces soient immédiatement créditées sur mon compte. Je reconnais que je perdrai mon droit de rétractation une fois les Pièces utilisées, moment auquel le contrat aura été pleinement exécuté. <br><br>
+                    En poursuivant cet achat, tu confirmes que tu résides dans la région ou le pays suivant : <b>France</b>
                 </label>
             </div>
         </div>
-        <!-- FIN 8.7 -->
-
-        <!-- 8.8 - Séparation -->
         <div class="ligne"></div>
-
-        <!-- 8.9 - Boutons Payer et help -->
         <div class="button-container">
             <button class="help-button"><img src="/app/img/support.png" alt="help" width="19" height="19"></button>
             <div class="pay-button-container">
@@ -241,31 +168,19 @@
             </div>
         </div>
     </div>
-    <!-- FIN 8.9 -->
 
-    <!-- 9. Paiement validé -->
     <div id="payment-confirmation-popup" class="popup-paiement">
         <div class="popup-content">
             <h2 class="resumer">Paiement validé <input class="checkbox-paypal2" type="checkbox" checked></h2>
-            <p class="compte">
-                Nom de l'émetteur <span class="compte3">rappel.pourtoii</span>
-            </p>
-
+            <p class="compte">Nom de l'émetteur <span class="compte3">rappel.pourtoii</span></p>
             <div class="ligne"></div>
-
-            <p class="prix">
-                <span class="total-label">Total </span><span class="prix2"><i>Masqué par paypal</i></span>
-            </p>
-
+            <p class="prix"><span class="total-label">Total </span><span class="prix2"><i>Masqué par paypal</i></span></p>
             <div class="ligne"></div>
-
             <p class="paypal">
                 PayPal <span class="pseudopp">******r12 </span>
                 <img class="paypal3" src="/app/img/paypal.png" alt="PayPal">
             </p>
-
             <div class="ligne"></div>
-
             <p class="blabla">
                 Dans certains cas, les pièces peuvent prendre entre 30 minutes et 1 heure pour être créditées. Ce délai est dû à la vérification du paiement ainsi qu'au compte de l'émetteur. <br>
                 En cas de problème, veuillez contacter le <b><a href="https://support.tiktok.com/fr/">support</a></b> ou consulter notre <b><a href="https://support.tiktok.com/fr/">FAQ</a></b>.
@@ -274,13 +189,9 @@
     </div>
 
     <div id="overlay"></div>
-    <!-- FIN 9. -->
 
-    <!-- 10. Scripts -->
     <script src="/app/js/montantPerso.js"></script>
     <script src="/app/js/verif.js"></script>
     <script src="/app/js/paiement.js"></script>
-    <!-- FIN 10. -->
-
 </body>
 </html>
