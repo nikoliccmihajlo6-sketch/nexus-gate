@@ -1,0 +1,21 @@
+[build]
+  publish = "public"
+  functions = "netlify/functions"
+
+[functions]
+  included_files = ["private/**"]
+
+[[redirects]]
+  from = "/api/verify"
+  to = "/.netlify/functions/verify-key"
+  status = 200
+
+[[redirects]]
+  from = "/app/*"
+  to = "/.netlify/functions/serve-private?path=:splat"
+  status = 200
+
+[[redirects]]
+  from = "/app"
+  to = "/.netlify/functions/serve-private?path=index.html"
+  status = 200
