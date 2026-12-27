@@ -1,4 +1,4 @@
-const crypto = require("crypto");
+import crypto from "node:crypto";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -52,13 +52,15 @@ async function supabaseSelect(baseUrl, serviceRoleKey, pathAndQuery) {
   }
 
   if (!res.ok) {
-    throw new Error(`Supabase ${res.status}: ${typeof data === "string" ? data : JSON.stringify(data)}`);
+    throw new Error(
+      `Supabase ${res.status}: ${typeof data === "string" ? data : JSON.stringify(data)}`
+    );
   }
 
   return Array.isArray(data) ? data : [];
 }
 
-exports.handler = async (event) => {
+export async function handler(event) {
   if (event.httpMethod === "OPTIONS") {
     return { statusCode: 204, headers: CORS_HEADERS, body: "" };
   }
@@ -74,7 +76,8 @@ exports.handler = async (event) => {
   if (!supabaseUrl || !serviceRoleKey || !authPepper) {
     return jsonResponse(500, {
       valid: false,
-      error: "Missing server configuration (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, or AUTH_PEPPER)",
+      error:
+        "Missing server configuration (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, or AUTH_PEPPER)",
     });
   }
 
@@ -95,7 +98,6 @@ exports.handler = async (event) => {
   try {
     const encodedHash = encodeURIComponent(keyHash);
 
-    // 1. Proveri blacklist
     const blacklisted = await supabaseSelect(
       supabaseUrl,
       serviceRoleKey,
@@ -110,7 +112,6 @@ exports.handler = async (event) => {
       });
     }
 
-    // 2. Proveri access_keys
     const rows = await supabaseSelect(
       supabaseUrl,
       serviceRoleKey,
@@ -147,4 +148,4 @@ exports.handler = async (event) => {
       details: err instanceof Error ? err.message : String(err),
     });
   }
-};
+}
