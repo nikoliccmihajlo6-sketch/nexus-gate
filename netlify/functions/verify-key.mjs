@@ -93,7 +93,7 @@ export async function handler(event) {
   let rawKey = "";
   try {
     const parsed = JSON.parse(event.body || "{}");
-    rawKey = String(parsed.key || "").trim();
+    rawKey = String(parsed.key ?? parsed.accessKey ?? "").trim();
   } catch {
     return {
       statusCode: 400,
@@ -137,7 +137,7 @@ export async function handler(event) {
     };
   }
 
-  // 2. Dohvatanje ključa iz access_keys (bez is_active)
+  // 2. Dohvatanje ključa iz access_keys
   const keyRes = await supabaseRequest(
     `access_keys?key_hash=eq.${encodeURIComponent(keyHash)}&select=key_hash,expires_at,bound_ip_hash&limit=1`,
     { serviceRoleKey }
@@ -199,7 +199,6 @@ export async function handler(event) {
       };
     }
 
-    // Provera da li je neki drugi zahtev u međuvremenu već zaključao ključ
     const recheckRes = await supabaseRequest(
       `access_keys?key_hash=eq.${encodeURIComponent(keyHash)}&select=bound_ip_hash&limit=1`,
       { serviceRoleKey }
