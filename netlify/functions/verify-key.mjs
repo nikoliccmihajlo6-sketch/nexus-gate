@@ -19,7 +19,7 @@ function timingSafeEqualHex(a, b) {
 
 function getClientIp(headers = {}) {
   const lower = Object.fromEntries(
-    Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v])
+    Object.entries(headers).map(([k, v]) => [String(k).toLowerCase(), v])
   );
   const nfIp = lower["x-nf-client-connection-ip"];
   if (nfIp) return String(nfIp).trim();
@@ -49,8 +49,8 @@ function buildSessionCookie(keyHash, ipHash, secret, ttlSeconds = 86400) {
 }
 
 async function supabaseRequest(path, { method = "GET", body, serviceRoleKey }) {
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const res = await fetch(`${supabaseUrl}/rest/v1/${path}`, {
+  const supabaseUrl = process.env.SUPABASE_URL.replace(/\/+$/, "");
+  return fetch(`${supabaseUrl}/rest/v1/${path}`, {
     method,
     headers: {
       apikey: serviceRoleKey,
@@ -60,7 +60,6 @@ async function supabaseRequest(path, { method = "GET", body, serviceRoleKey }) {
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
-  return res;
 }
 
 export async function handler(event) {
@@ -78,6 +77,12 @@ export async function handler(event) {
   const sessionSecret = process.env.SESSION_SECRET || pepper;
 
   if (!supabaseUrl || !serviceRoleKey || !pepper || !sessionSecret) {
+    console.error("Missing auth env vars", {
+      hasUrl: Boolean(supabaseUrl),
+      hasServiceRole: Boolean(serviceRoleKey),
+      hasPepper: Boolean(pepper),
+      hasSessionSecret: Boolean(sessionSecret),
+    });
     return {
       statusCode: 500,
       headers: JSON_HEADERS,
@@ -115,6 +120,8 @@ export async function handler(event) {
     { serviceRoleKey }
   );
   if (!blackRes.ok) {
+    const errText = await blackRes.text().catch(() => "");
+    console.error("Blacklist query failed:", blackRes.status, errText);
     return {
       statusCode: 502,
       headers: JSON_HEADERS,
@@ -130,12 +137,14 @@ export async function handler(event) {
     };
   }
 
-  // 2. Dohvatanje ključa iz access_keys
+  // 2. Dohvatanje ključa iz access_keys (bez is_active)
   const keyRes = await supabaseRequest(
-    `access_keys?key_hash=eq.${encodeURIComponent(keyHash)}&select=key_hash,expires_at,bound_ip_hash,is_active&limit=1`,
+    `access_keys?key_hash=eq.${encodeURIComponent(keyHash)}&select=key_hash,expires_at,bound_ip_hash&limit=1`,
     { serviceRoleKey }
   );
   if (!keyRes.ok) {
+    const errText = await keyRes.text().catch(() => "");
+    console.error("access_keys query failed:", keyRes.status, errText);
     return {
       statusCode: 502,
       headers: JSON_HEADERS,
@@ -146,7 +155,7 @@ export async function handler(event) {
   const rows = await keyRes.json();
   const keyRow = Array.isArray(rows) ? rows[0] : null;
 
-  if (!keyRow || keyRow.is_active === false) {
+  if (!keyRow) {
     return {
       statusCode: 401,
       headers: JSON_HEADERS,
@@ -163,7 +172,9 @@ export async function handler(event) {
     };
   }
 
-  // 4. Zaključavanje na prvi IP (HWID/IP lock)
+  const nowIso = new Date().toISOString();
+
+  // 4. Zaključavanje na prvi IP (atomic conditional PATCH)
   if (!keyRow.bound_ip_hash) {
     const patchRes = await supabaseRequest(
       `access_keys?key_hash=eq.${encodeURIComponent(keyHash)}&bound_ip_hash=is.null`,
@@ -172,17 +183,37 @@ export async function handler(event) {
         serviceRoleKey,
         body: {
           bound_ip_hash: ipHash,
-          bound_at: new Date().toISOString(),
-          last_used_at: new Date().toISOString(),
+          bound_at: nowIso,
+          last_used_at: nowIso,
         },
       }
     );
+
     if (!patchRes.ok) {
+      const errText = await patchRes.text().catch(() => "");
+      console.error("Bind patch failed:", patchRes.status, errText);
       return {
         statusCode: 502,
         headers: JSON_HEADERS,
         body: JSON.stringify({ error: "Failed to bind key" }),
       };
+    }
+
+    // Provera da li je neki drugi zahtev u međuvremenu već zaključao ključ
+    const recheckRes = await supabaseRequest(
+      `access_keys?key_hash=eq.${encodeURIComponent(keyHash)}&select=bound_ip_hash&limit=1`,
+      { serviceRoleKey }
+    );
+    if (recheckRes.ok) {
+      const recheckRows = await recheckRes.json();
+      const currentBound = recheckRows?.[0]?.bound_ip_hash;
+      if (currentBound && !timingSafeEqualHex(currentBound, ipHash)) {
+        return {
+          statusCode: 403,
+          headers: JSON_HEADERS,
+          body: JSON.stringify({ error: "Key is already locked to another IP/device" }),
+        };
+      }
     }
   } else {
     if (!timingSafeEqualHex(keyRow.bound_ip_hash, ipHash)) {
@@ -193,14 +224,18 @@ export async function handler(event) {
       };
     }
 
-    await supabaseRequest(
+    const touchRes = await supabaseRequest(
       `access_keys?key_hash=eq.${encodeURIComponent(keyHash)}`,
       {
         method: "PATCH",
         serviceRoleKey,
-        body: { last_used_at: new Date().toISOString() },
+        body: { last_used_at: nowIso },
       }
     );
+    if (!touchRes.ok) {
+      const errText = await touchRes.text().catch(() => "");
+      console.error("last_used_at patch failed:", touchRes.status, errText);
+    }
   }
 
   // 5. Postavljanje HttpOnly cookie-ja
