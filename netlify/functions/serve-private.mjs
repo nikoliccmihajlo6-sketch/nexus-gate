@@ -43,7 +43,13 @@ function verifySessionToken(token, secret) {
   try {
     const payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
     if (!payload?.kh || typeof payload.kh !== "string") return null;
-    if (typeof payload.exp === "number" && Date.now() >= payload.exp) return null;
+
+    if (typeof payload.exp === "number") {
+      // Podrška i za sekunde (iz verify-key.mjs) i za milisekunde
+      const expMs = payload.exp < 1e12 ? payload.exp * 1000 : payload.exp;
+      if (Date.now() >= expMs) return null;
+    }
+
     return payload;
   } catch {
     return null;
@@ -90,8 +96,9 @@ export default async function handler(request) {
   const supabaseUrl = normalizeSupabaseUrl(process.env.SUPABASE_URL);
   const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
   const authPepper = (process.env.AUTH_PEPPER || "").trim();
+  const sessionSecret = (process.env.SESSION_SECRET || authPepper).trim();
 
-  if (!supabaseUrl || !serviceRoleKey || !authPepper) {
+  if (!supabaseUrl || !serviceRoleKey || !authPepper || !sessionSecret) {
     return new Response(JSON.stringify({ ok: false, error: "Missing server configuration" }), {
       status: 500,
       headers: JSON_HEADERS,
@@ -100,7 +107,7 @@ export default async function handler(request) {
 
   const cookieHeader = request.headers.get("cookie") || "";
   const rawToken = getCookie(cookieHeader, SESSION_COOKIE_NAME);
-  const session = verifySessionToken(rawToken, authPepper);
+  const session = verifySessionToken(rawToken, sessionSecret);
 
   if (!session) {
     return new Response(JSON.stringify({ ok: false, error: "Unauthorized" }), {
@@ -127,12 +134,12 @@ export default async function handler(request) {
     const rows = await supabaseSelect(
       supabaseUrl,
       serviceRoleKey,
-      `access_keys?select=active,expires_at&key_hash=eq.${encodedHash}&limit=1`
+      `access_keys?select=key_hash,expires_at&key_hash=eq.${encodedHash}&limit=1`
     );
     const row = rows[0];
     const notExpired = !row?.expires_at || Date.now() < Date.parse(row.expires_at);
 
-    if (!row || row.active !== true || !notExpired) {
+    if (!row || !notExpired) {
       return new Response(JSON.stringify({ ok: false, error: "Forbidden" }), {
         status: 403,
         headers: JSON_HEADERS,
