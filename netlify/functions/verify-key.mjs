@@ -1,200 +1,217 @@
 import crypto from "node:crypto";
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
+const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
+  "Cache-Control": "no-store",
 };
 
-const SESSION_COOKIE_NAME = "nexus_session";
-
-function jsonResponse(statusCode, payload, extraHeaders = {}) {
-  return {
-    statusCode,
-    headers: {
-      ...CORS_HEADERS,
-      ...extraHeaders,
-    },
-    body: JSON.stringify(payload),
-  };
+function hmacSha256Hex(value, secret) {
+  return crypto.createHmac("sha256", secret).update(String(value)).digest("hex");
 }
 
-function normalizeSupabaseUrl(rawUrl) {
-  if (!rawUrl || typeof rawUrl !== "string") return "";
-  return rawUrl.trim().replace(/\/+$/, "").replace(/\/rest\/v1$/i, "");
+function timingSafeEqualHex(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
 }
 
-function hashKey(rawKey, pepper) {
-  return crypto
-    .createHmac("sha256", pepper)
-    .update(rawKey.trim(), "utf8")
-    .digest("hex");
+function getClientIp(headers = {}) {
+  const lower = Object.fromEntries(
+    Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v])
+  );
+  const nfIp = lower["x-nf-client-connection-ip"];
+  if (nfIp) return String(nfIp).trim();
+
+  const forwarded = lower["x-forwarded-for"];
+  if (forwarded) {
+    return String(forwarded).split(",")[0].trim();
+  }
+  return "unknown";
 }
 
-function signSessionToken(keyHash, expiresAtIso, secret) {
-  const payload = Buffer.from(
-    JSON.stringify({
-      kh: keyHash,
-      exp: expiresAtIso ? Date.parse(expiresAtIso) : Date.now() + 24 * 60 * 60 * 1000,
-    }),
-    "utf8"
-  ).toString("base64url");
-
+function signSessionCookie(payloadB64, secret) {
   const sig = crypto
     .createHmac("sha256", secret)
-    .update(payload, "utf8")
+    .update(payloadB64)
     .digest("base64url");
-
-  return `${payload}.${sig}`;
+  return `${payloadB64}.${sig}`;
 }
 
-function buildSessionCookie(token, maxAgeSeconds = 86400) {
-  return [
-    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
-    "Path=/",
-    "HttpOnly",
-    "SameSite=Lax",
-    "Secure",
-    `Max-Age=${maxAgeSeconds}`,
-  ].join("; ");
+function buildSessionCookie(keyHash, ipHash, secret, ttlSeconds = 86400) {
+  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+  const payload = JSON.stringify({ kh: keyHash, ih: ipHash, exp });
+  const payloadB64 = Buffer.from(payload, "utf8").toString("base64url");
+  const signed = signSessionCookie(payloadB64, secret);
+
+  return `nexus_session=${signed}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${ttlSeconds}`;
 }
 
-function timingSafeHexEqual(a, b) {
-  if (!a || !b || a.length !== b.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
-}
-
-async function supabaseSelect(baseUrl, serviceRoleKey, pathAndQuery) {
-  const url = `${baseUrl}/rest/v1/${pathAndQuery}`;
-  const res = await fetch(url, {
-    method: "GET",
+async function supabaseRequest(path, { method = "GET", body, serviceRoleKey }) {
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const res = await fetch(`${supabaseUrl}/rest/v1/${path}`, {
+    method,
     headers: {
       apikey: serviceRoleKey,
       Authorization: `Bearer ${serviceRoleKey}`,
-      Accept: "application/json",
+      "Content-Type": "application/json",
+      ...(method === "PATCH" ? { Prefer: "return=minimal" } : {}),
     },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
-
-  const text = await res.text();
-  let data = null;
-  try {
-    data = text ? JSON.parse(text) : null;
-  } catch {
-    data = text;
-  }
-
-  if (!res.ok) {
-    throw new Error(
-      `Supabase ${res.status}: ${typeof data === "string" ? data : JSON.stringify(data)}`
-    );
-  }
-
-  return Array.isArray(data) ? data : [];
+  return res;
 }
 
 export async function handler(event) {
-  if (event.httpMethod === "OPTIONS") {
-    return { statusCode: 204, headers: CORS_HEADERS, body: "" };
-  }
-
   if (event.httpMethod !== "POST") {
-    return jsonResponse(405, { valid: false, ok: false, error: "Method not allowed" });
+    return {
+      statusCode: 405,
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ error: "Method not allowed" }),
+    };
   }
 
-  const supabaseUrl = normalizeSupabaseUrl(process.env.SUPABASE_URL);
-  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
-  const authPepper = (process.env.AUTH_PEPPER || "").trim();
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const pepper = process.env.AUTH_PEPPER;
+  const sessionSecret = process.env.SESSION_SECRET || pepper;
 
-  if (!supabaseUrl || !serviceRoleKey || !authPepper) {
-    return jsonResponse(500, {
-      valid: false,
-      ok: false,
-      error:
-        "Missing server configuration (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, or AUTH_PEPPER)",
-    });
+  if (!supabaseUrl || !serviceRoleKey || !pepper || !sessionSecret) {
+    return {
+      statusCode: 500,
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ error: "Server auth configuration missing" }),
+    };
   }
 
-  let body = {};
+  let rawKey = "";
   try {
-    body = event.body ? JSON.parse(event.body) : {};
+    const parsed = JSON.parse(event.body || "{}");
+    rawKey = String(parsed.key || "").trim();
   } catch {
-    return jsonResponse(400, { valid: false, ok: false, error: "Invalid JSON body" });
+    return {
+      statusCode: 400,
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ error: "Invalid JSON payload" }),
+    };
   }
 
-  const rawKey = typeof body.key === "string" ? body.key.trim() : "";
   if (!rawKey) {
-    return jsonResponse(400, { valid: false, ok: false, error: "Key is required" });
+    return {
+      statusCode: 400,
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ error: "Key is required" }),
+    };
   }
 
-  const keyHash = hashKey(rawKey, authPepper);
+  const keyHash = hmacSha256Hex(rawKey, pepper);
+  const clientIp = getClientIp(event.headers);
+  const ipHash = hmacSha256Hex(clientIp, pepper);
 
-  try {
-    const encodedHash = encodeURIComponent(keyHash);
-
-    const blacklisted = await supabaseSelect(
-      supabaseUrl,
-      serviceRoleKey,
-      `blacklisted_keys?select=key_hash,reason&key_hash=eq.${encodedHash}&limit=1`
-    );
-
-    if (blacklisted.some((row) => timingSafeHexEqual(row.key_hash, keyHash))) {
-      return jsonResponse(403, {
-        valid: false,
-        ok: false,
-        reason: "blacklisted",
-        error: "Key is blacklisted",
-      });
-    }
-
-    const rows = await supabaseSelect(
-      supabaseUrl,
-      serviceRoleKey,
-      `access_keys?select=id,key_hash,label,discord_user_id,active,expires_at&key_hash=eq.${encodedHash}&limit=1`
-    );
-
-    const record = rows.find((row) => timingSafeHexEqual(row.key_hash, keyHash));
-    if (!record) {
-      return jsonResponse(401, { valid: false, ok: false, error: "Invalid key" });
-    }
-
-    if (record.active !== true) {
-      return jsonResponse(403, { valid: false, ok: false, error: "Key is inactive" });
-    }
-
-    let maxAgeSeconds = 86400;
-    if (record.expires_at) {
-      const expiresMs = Date.parse(record.expires_at);
-      if (!Number.isNaN(expiresMs)) {
-        if (Date.now() >= expiresMs) {
-          return jsonResponse(403, { valid: false, ok: false, error: "Key has expired" });
-        }
-        maxAgeSeconds = Math.max(60, Math.floor((expiresMs - Date.now()) / 1000));
-      }
-    }
-
-    const sessionToken = signSessionToken(keyHash, record.expires_at, authPepper);
-
-    return jsonResponse(
-      200,
-      {
-        valid: true,
-        ok: true,
-        label: record.label || null,
-        discord_user_id: record.discord_user_id || null,
-        expires_at: record.expires_at || null,
-      },
-      {
-        "Set-Cookie": buildSessionCookie(sessionToken, maxAgeSeconds),
-      }
-    );
-  } catch (err) {
-    console.error("verify-key error:", err);
-    return jsonResponse(500, {
-      valid: false,
-      ok: false,
-      error: "Verification backend error",
-      details: err instanceof Error ? err.message : String(err),
-    });
+  // 1. Provera blacklist tabele
+  const blackRes = await supabaseRequest(
+    `blacklisted_keys?key_hash=eq.${encodeURIComponent(keyHash)}&select=key_hash&limit=1`,
+    { serviceRoleKey }
+  );
+  if (!blackRes.ok) {
+    return {
+      statusCode: 502,
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ error: "Database error checking blacklist" }),
+    };
   }
+  const blacklisted = await blackRes.json();
+  if (Array.isArray(blacklisted) && blacklisted.length > 0) {
+    return {
+      statusCode: 403,
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ error: "Key is blacklisted" }),
+    };
+  }
+
+  // 2. Dohvatanje ključa iz access_keys
+  const keyRes = await supabaseRequest(
+    `access_keys?key_hash=eq.${encodeURIComponent(keyHash)}&select=key_hash,expires_at,bound_ip_hash,is_active&limit=1`,
+    { serviceRoleKey }
+  );
+  if (!keyRes.ok) {
+    return {
+      statusCode: 502,
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ error: "Database error checking key" }),
+    };
+  }
+
+  const rows = await keyRes.json();
+  const keyRow = Array.isArray(rows) ? rows[0] : null;
+
+  if (!keyRow || keyRow.is_active === false) {
+    return {
+      statusCode: 401,
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ error: "Invalid key" }),
+    };
+  }
+
+  // 3. Provera isteka
+  if (keyRow.expires_at && new Date(keyRow.expires_at).getTime() <= Date.now()) {
+    return {
+      statusCode: 403,
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ error: "Key has expired" }),
+    };
+  }
+
+  // 4. Zaključavanje na prvi IP (HWID/IP lock)
+  if (!keyRow.bound_ip_hash) {
+    const patchRes = await supabaseRequest(
+      `access_keys?key_hash=eq.${encodeURIComponent(keyHash)}&bound_ip_hash=is.null`,
+      {
+        method: "PATCH",
+        serviceRoleKey,
+        body: {
+          bound_ip_hash: ipHash,
+          bound_at: new Date().toISOString(),
+          last_used_at: new Date().toISOString(),
+        },
+      }
+    );
+    if (!patchRes.ok) {
+      return {
+        statusCode: 502,
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ error: "Failed to bind key" }),
+      };
+    }
+  } else {
+    if (!timingSafeEqualHex(keyRow.bound_ip_hash, ipHash)) {
+      return {
+        statusCode: 403,
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ error: "Key is already locked to another IP/device" }),
+      };
+    }
+
+    await supabaseRequest(
+      `access_keys?key_hash=eq.${encodeURIComponent(keyHash)}`,
+      {
+        method: "PATCH",
+        serviceRoleKey,
+        body: { last_used_at: new Date().toISOString() },
+      }
+    );
+  }
+
+  // 5. Postavljanje HttpOnly cookie-ja
+  const cookie = buildSessionCookie(keyHash, ipHash, sessionSecret);
+
+  return {
+    statusCode: 200,
+    headers: {
+      ...JSON_HEADERS,
+      "Set-Cookie": cookie,
+    },
+    body: JSON.stringify({ ok: true, redirect: "/app" }),
+  };
 }
